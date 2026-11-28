@@ -2,7 +2,7 @@ export async function fetchAISummary(boardSnapshot) {
   const response = await fetch('/api/summarize', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(40000),
     body: JSON.stringify({ board: boardSnapshot }),
   })
 

@@ -48,7 +48,7 @@ export default async function handler(req, res) {
   const prompt = buildPrompt(board)
 
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 20000)
+  const timeoutId = setTimeout(() => controller.abort(), 35000)
 
   try {
     const geminiRes = await fetch(
