@@ -17,12 +17,21 @@ export default async function handler(req, res) {
     return res.status(405).json({ message: 'Method not allowed' })
   }
 
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) {
+  const apiKey = process.env.GEMINI_API_KEY?.trim()
+  if (!apiKey || apiKey === 'your_gemini_api_key_here') {
     return res.status(500).json({ message: 'GEMINI_API_KEY is not configured on the server.' })
   }
 
-  const { board } = req.body
+  let body = req.body
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body)
+    } catch {
+      return res.status(400).json({ message: 'Invalid JSON request body.' })
+    }
+  }
+
+  const { board } = body || {}
   if (!board || !board.title || !Array.isArray(board.lists)) {
     return res.status(400).json({ message: 'Invalid board snapshot.' })
   }
@@ -38,13 +47,16 @@ export default async function handler(req, res) {
 
   const prompt = buildPrompt(board)
 
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), 20000)
+
   try {
     const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(20000),
+        signal: controller.signal,
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
@@ -86,11 +98,18 @@ export default async function handler(req, res) {
       return res.status(502).json({ message: 'AI service returned an empty response.' })
     }
 
-    const parsed = JSON.parse(raw)
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()
+    const parsed = JSON.parse(cleaned)
     return res.status(200).json(parsed)
   } catch (err) {
     console.error('[Summarize] Error:', err)
-    return res.status(500).json({ message: 'Internal server error. Please try again.' })
+    const msg =
+      err?.name === 'AbortError'
+        ? 'AI request timed out. Please try again.'
+        : (err?.message || 'Internal server error. Please try again.').replaceAll(apiKey, '[REDACTED]')
+    return res.status(500).json({ message: msg })
+  } finally {
+    clearTimeout(timeoutId)
   }
 }
 
